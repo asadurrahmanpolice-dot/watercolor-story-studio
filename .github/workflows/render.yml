@@ -1,0 +1,69 @@
+name: Render Watercolor Video
+
+on:
+  workflow_dispatch:
+    inputs:
+      fps_mode:
+        description: 'Frame rate (30 = Fast Render, 60 = Ultra Smooth)'
+        required: true
+        default: '30'
+        type: choice
+        options:
+          - '30'
+          - '60'
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract master and episode zip packs
+        run: |
+          if [ -f "chander-hasi-watercolor-master.zip" ]; then
+            unzip -o "chander-hasi-watercolor-master.zip"
+          fi
+          for z in *-update.zip; do
+            if [ -f "$z" ]; then
+              echo "Applying update pack: $z"
+              unzip -o "$z"
+            fi
+          done
+
+      - name: Ensure Bengali font is available
+        run: |
+          mkdir -p public/fonts
+          if [ ! -f "public/fonts/HindSiliguri-Bold.ttf" ]; then
+            curl -fsSL -o public/fonts/HindSiliguri-Bold.ttf "https://raw.githubusercontent.com/google/fonts/main/ofl/hindsiliguri/HindSiliguri-Bold.ttf" || rm -f public/fonts/HindSiliguri-Bold.ttf
+          fi
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Linux browser & Bengali font dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libpango-1.0-0 libcairo2 fonts-beng libasound2t64 || sudo apt-get install -y libasound2
+
+      - name: Install project dependencies
+        run: npm install
+
+      - name: Ensure Remotion browser
+        run: npx remotion browser ensure
+
+      - name: Render MP4 video
+        run: |
+          if [ "${{ github.event.inputs.fps_mode }}" = "60" ]; then
+            npx remotion render src/index.ts WatercolorStory60 out/video.mp4
+          else
+            npx remotion render src/index.ts WatercolorStory out/video.mp4
+          fi
+
+      - name: Upload rendered video
+        uses: actions/upload-artifact@v4
+        with:
+          name: watercolor-story-video
+          path: out/video.mp4
